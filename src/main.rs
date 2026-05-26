@@ -1,11 +1,9 @@
 use clap::Parser;
-use rand::{Rng, RngExt};
-use rayon::prelude::*;
 
 #[cfg(test)]
 mod tests;
 
-use estimation25::{parse_obs, run_estimator, Observation, simulate_day_params, calculate_offsets};
+use estimation25::{parse_obs, run_estimator, Observation};
 
 #[derive(Parser)]
 #[command(name = "estimation25")]
@@ -30,7 +28,7 @@ fn main() {
     println!("Day: {}, Iterations: {}", args.day, args.iterations);
 
     let obs = if args.obs.is_empty() {
-        println!("No observations provided, using hardcoded 100% Day 31 fallback...");
+        println!("No observations provided, using hardcoded Round 24 Day 31 fallback...");
         vec![Observation { round: 24, min: 17188, max: 17674 }]
     } else {
         args.obs
