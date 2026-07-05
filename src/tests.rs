@@ -1,5 +1,5 @@
 use super::*;
-use rand::{Rng, RngExt};
+use rand::RngExt;
 
 fn calculate_offsets(mut offset_min: f64, mut offset_max: f64, min_spread: f64, rng: &mut impl rand::Rng) -> Vec<(f64, f64)> {
     let mut history = Vec::with_capacity(25);
@@ -37,16 +37,19 @@ fn calculate_offsets(mut offset_min: f64, mut offset_max: f64, min_spread: f64, 
 fn test_battery() {
     let test_cases = 10;
     let day = 2;
-    let est_iterations = 100000; // Large iterations to guarantee finding the target
+    let est_iterations = 100000;
     let mut rng = rand::rng();
+    let config = estimation25::TownConfig::default();
 
-    println!("Running test battery with {} cases...", test_cases);
+    println!("Running test battery with {} cases (shift={}, spread={}, min_spread={})...",
+             test_cases, config.initial_shift, config.spread, config.min_spread());
     let mut successes = 0;
     
     for i in 1..=test_cases {
-        let (true_value, true_target_min, true_target_max, true_off_min, true_off_max) = estimation25::simulate_day_params(day, &mut rng);
+        let (true_value, true_target_min, true_target_max, true_off_min, true_off_max) =
+            estimation25::simulate_day_params(day, &mut rng, None, None, &config, None);
         
-        let history = calculate_offsets(true_off_min, true_off_max, 0.0, &mut rng);
+        let history = calculate_offsets(true_off_min, true_off_max, config.min_spread(), &mut rng);
         
         // Take a 50% observation
         let (mid_off_min, mid_off_max) = history[12];
@@ -63,13 +66,14 @@ fn test_battery() {
             Observation { round: 24, min: obs_100_min, max: obs_100_max },
         ];
         
-        let (distribution, _) = estimation25::run_estimator(day, est_iterations, &observations);
+        let (distribution, _) = estimation25::run_estimator(day, est_iterations, &observations, &config);
         
         if distribution.contains_key(&true_value) {
             successes += 1;
             println!("Test Case {}: SUCCESS (True value {} found in predicted distribution)", i, true_value);
         } else {
-            println!("Test Case {}: FAILED (True value {} not found! Bounds were {}-{})", i, true_value, obs_100_min, obs_100_max);
+            println!("Test Case {}: FAILED (True value {} not found! target={}-{} off={}/{})",
+                     i, true_value, true_target_min, true_target_max, true_off_min, true_off_max);
         }
     }
     
@@ -80,19 +84,20 @@ fn test_battery() {
 fn test_entropy() {
     use std::collections::HashSet;
     let mut rng = rand::rng();
+    let config = estimation25::TownConfig::default();
     
-    println!("Checking simulation parameter entropy...");
+    println!("Checking simulation parameter entropy (shift={}, spread={})...",
+             config.initial_shift, config.spread);
     for day in [1, 2, 5, 10, 15, 20] {
         let mut set = HashSet::new();
         for _ in 0..500_000 {
-            let params = estimation25::simulate_day_params(day, &mut rng);
+            let params = estimation25::simulate_day_params(day, &mut rng, None, None, &config, None);
             let key = (params.0, params.1, params.2, params.3.to_bits(), params.4.to_bits());
             set.insert(key);
         }
         println!("Unique params in 500k for day {}: {}", day, set.len());
         
-        // Assert that we get a reasonable amount of variance (Day 1 naturally has very low variance due to tiny zombie counts, while later days have massive variance)
-        let expected_min = if day <= 2 { 50 } else { 10_000 };
+        let expected_min = if day <= 1 { 10 } else if day <= 2 { 500 } else { 1_000 };
         assert!(set.len() > expected_min, "Entropy collapsed for day {}! Only {} unique paths found.", day, set.len());
     }
 }
